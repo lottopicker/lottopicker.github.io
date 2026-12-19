@@ -1,7 +1,8 @@
 """Update the Lotto Max draw history and rebuild data.js.
 
 Usage:
-    python3 update_data.py
+    python3 update_data.py            # fetch new draws, rebuild data.js, stamp index.html
+    python3 update_data.py --stamp    # only stamp index.html (after editing main.js or style.css)
 
 Draws come from the official BCLC/PlayNow lottery service, the same one the
 winning-numbers page on playnow.com uses. Every draw is saved in
@@ -12,12 +13,19 @@ Each draw's seven winning numbers are sorted from lowest to highest, so
 those seven positions the script counts how often every value came up and
 works out the average, median and mode. Only the main Lotto Max draw is used:
 the bonus number and MaxMillions draws are left out.
+
+Each run also adds a fingerprint of data.js, main.js and style.css to their
+links in index.html (for example main.js?v=1a2b3c4d), so browsers load the new
+files after an update instead of a stale cached copy.
 """
 
 import csv
+import hashlib
 import json
 import os
+import re
 import statistics
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -29,6 +37,8 @@ API = "https://www.playnow.com/bclc-lottery-be/services2/lotto/draw/lmax/{}"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRAWS_CSV = os.path.join(HERE, "lottomax_draws.csv")
 OUTPUT = os.path.join(HERE, "data.js")
+INDEX = os.path.join(HERE, "index.html")
+ASSETS = ("data.js", "main.js", "style.css")
 FIRST_DRAW = date(2009, 9, 25)
 DRAW_DAYS = (1, 4)  # Tuesday and Friday (Tuesday draws began in May 2019)
 FIELDS = ["draw", "date"] + [f"n{i}" for i in range(1, 8)] + ["bonus"]
@@ -132,5 +142,23 @@ def build(draws):
               f"mode {', '.join(map(str, p['mode']))} ({p['modeCount']} times)")
 
 
+def stamp_assets():
+    """Point index.html at the current version of each asset file."""
+    with open(INDEX) as f:
+        html = f.read()
+    for name in ASSETS:
+        with open(os.path.join(HERE, name), "rb") as f:
+            version = hashlib.sha256(f.read()).hexdigest()[:8]
+        pattern = r'(["\'])' + re.escape(name) + r'(\?v=[0-9a-f]*)?\1'
+        html, found = re.subn(pattern, rf"\g<1>{name}?v={version}\g<1>", html)
+        if not found:
+            raise RuntimeError(f"index.html does not link to {name}")
+    with open(INDEX, "w") as f:
+        f.write(html)
+    print("Stamped index.html: " + ", ".join(re.findall(r'[\w.]+\?v=[0-9a-f]+', html)))
+
+
 if __name__ == "__main__":
-    build(update_draws())
+    if "--stamp" not in sys.argv[1:]:
+        build(update_draws())
+    stamp_assets()
