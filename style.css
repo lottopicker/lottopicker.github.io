@@ -14,3 +14,14 @@ h2 {
 p {
     color: white;
 }
+
+table {
+    color: white;
+    border-collapse: collapse;
+}
+
+th, td {
+    border: 1px solid white;
+    padding: 6px 12px;
+    text-align: center;
+}
