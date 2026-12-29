@@ -1,0 +1,48 @@
+name: Update draw data
+
+# Lotto Max is drawn every Tuesday and Friday at 10:30 p.m. Eastern time,
+# which is early Wednesday and Saturday in UTC. Check three times after each
+# draw, in case the results are published late or a run is delayed.
+on:
+  schedule:
+    - cron: "41 4,7,13 * * 3,6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch new draws
+        run: python3 update_data.py
+
+      - name: Commit new draws
+        id: commit
+        run: |
+          if git diff --quiet -- lottomax_draws.csv; then
+            echo "No new draws yet."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lottomax_draws.csv data.json
+          git commit -m "Add Lotto Max draw of $(tail -1 lottomax_draws.csv | cut -d, -f2)"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Rebuild the site
+        if: steps.commit.outputs.changed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"

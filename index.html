@@ -1,31 +1,86 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
     <head>
         <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Lotto Picker · Lotto Max statistics</title>
+        <meta name="description" content="Lotto Max winning number statistics, updated after every draw: latest results, how often each number from 1 to 52 is drawn, and the average, median and mode of each number.">
+        <meta name="theme-color" content="#1f7a3d">
+        <link rel="manifest" href="manifest.webmanifest">
+        <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+        <link rel="apple-touch-icon" href="icons/icon-192.png">
         <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9580665415783027"
                 crossorigin="anonymous"></script>
-        <script src='https://cdn.plot.ly/plotly-2.8.3.min.js'></script>
-        <link rel="stylesheet" href="style.css?v=459e363d">
+        <script src="https://cdn.plot.ly/plotly-2.8.3.min.js"></script>
+        <link rel="stylesheet" href="style.css?v=92c4aea4">
     </head>
     <body>
-        <h1>Lotto Picker</h1>
-        <h2>This site displays the number of occurrences of each winning number for the OLG Lotto Max and displays it in a chart.</h2>
-        <p>The seven winning numbers of each draw are sorted from lowest to highest: the first number is the lowest drawn and the seventh the highest. <span id="summary"></span> The game drew from numbers 1&ndash;49 until May 2019, 1&ndash;50 after that, and 1&ndash;52 since April 2026, so the statistics cover all three.</p>
-        <table id="stats">
-            <thead>
-                <tr><th>Position</th><th>Average</th><th>Median</th><th>Mode</th></tr>
-            </thead>
-            <tbody></tbody>
-        </table></br>
-        <div id='number1'></div></br>
-        <div id='number2'></div></br>
-        <div id='number3'></div></br>
-        <div id='number4'></div></br>
-        <div id='number5'></div></br>
-        <div id='number6'></div></br>
-        <div id='number7'></div></br>
-        <h2>More updates and features soon to come!</h2>
-        <p>*Data collected from <a href="https://www.playnow.com/lottery/lotto-max-winning-numbers/">BCLC PlayNow</a>. Run <code>python3 update_data.py</code> to add the latest draws.</p>
-        <script src="data.js?v=0b27f338"></script>
-        <script src="main.js?v=77f7103e"></script>
+        <header class="site-header">
+            <div class="wrap header-inner">
+                <div>
+                    <h1>Lotto Picker</h1>
+                    <p class="tagline">Lotto Max statistics, updated after every draw</p>
+                </div>
+                <button id="install" class="button" hidden>Install app</button>
+            </div>
+        </header>
+
+        <main class="wrap">
+            <p id="status" class="status" role="status">Loading the latest draws&hellip;</p>
+
+            <section class="card latest" aria-labelledby="latest-title">
+                <div class="card-head">
+                    <h2 id="latest-title">Latest draw</h2>
+                    <span id="latest-meta" class="muted"></span>
+                </div>
+                <div id="latest-balls" class="balls"></div>
+                <p id="next-draw" class="muted"></p>
+            </section>
+
+            <section class="card" aria-labelledby="stats-title">
+                <div class="card-head">
+                    <h2 id="stats-title">Average, median and mode</h2>
+                    <span id="summary" class="muted"></span>
+                </div>
+                <p class="muted">Each draw's seven numbers are sorted from lowest to highest, so the first number is the lowest drawn and the seventh the highest.</p>
+                <div class="table-scroll">
+                    <table id="stats">
+                        <thead>
+                            <tr><th scope="col">Number</th><th scope="col">Average</th><th scope="col">Median</th><th scope="col">Mode</th></tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section aria-labelledby="charts-title">
+                <h2 id="charts-title" class="section-title">How often each value comes up</h2>
+                <p class="muted legend">
+                    <span class="swatch swatch-mode"></span> Mode
+                    <span class="swatch swatch-line"></span> Average
+                    <span class="swatch swatch-dash"></span> Median
+                </p>
+                <div id="charts" class="chart-grid"></div>
+            </section>
+
+            <section class="card" aria-labelledby="overall-title">
+                <h2 id="overall-title">All numbers, any position</h2>
+                <p class="muted">How many times each number from 1 to 52 has been drawn as one of the seven winning numbers.</p>
+                <div id="overall" class="chart chart-wide"></div>
+            </section>
+
+            <section class="card" aria-labelledby="recent-title">
+                <h2 id="recent-title">Recent draws</h2>
+                <ol id="recent" class="recent"></ol>
+            </section>
+        </main>
+
+        <footer class="wrap footer">
+            <p>Data from <a href="https://www.playnow.com/lottery/lotto-max-winning-numbers/">BCLC PlayNow</a>. Always check your ticket against the official results.</p>
+            <p>Lotto Max drew from numbers 1&ndash;49 until May 2019, 1&ndash;50 after that, and 1&ndash;52 since April 2026, so the statistics cover all three. Numbers 51 and 52 have had far fewer chances to come up.</p>
+            <p>Every draw is random: past results don't make any number more likely to come up. Please play responsibly.</p>
+        </footer>
+
+        <script src="main.js?v=90249038"></script>
     </body>
 </html>
