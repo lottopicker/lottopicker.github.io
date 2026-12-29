@@ -1,7 +1,7 @@
 // Network first: always try for the newest page and data, and fall back to the
 // last copy saved here only when offline.
-var CACHE = 'lotto-picker-v1';
-var CORE = ['./', 'index.html', 'style.css', 'main.js', 'data.json', 'manifest.webmanifest', 'icons/icon.svg'];
+var CACHE = 'lotto-picker-v2';
+var CORE = ['./', 'index.html', 'style.css', 'main.js', 'data.json', 'privacy.html', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', function (event) {
     event.waitUntil(caches.open(CACHE).then(function (cache) { return cache.addAll(CORE); }));

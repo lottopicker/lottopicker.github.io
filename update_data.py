@@ -19,7 +19,7 @@ works out the average, median and mode. Only the main Lotto Max draw is used:
 the bonus number and MaxMillions draws are left out.
 
 The page fetches data.json fresh on every visit. Each run also adds a
-fingerprint of main.js and style.css to their links in index.html (for example
+fingerprint of main.js and style.css to their links in the pages (for example
 main.js?v=1a2b3c4d), so browsers load new code instead of a stale cached copy.
 
 A GitHub Actions workflow (.github/workflows/update-data.yml) runs this script
@@ -48,8 +48,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DRAWS_CSV = os.path.join(HERE, "lottomax_draws.csv")
 OUTPUT = os.path.join(HERE, "data.json")
 MAX_NUMBER = 52  # Lotto Max has drawn from 1-52 since April 2026
-INDEX = os.path.join(HERE, "index.html")
-ASSETS = ("main.js", "style.css")
+PAGES = {"index.html": ("main.js", "style.css"), "privacy.html": ("style.css",)}
 FIRST_DRAW = date(2009, 9, 25)
 DRAW_DAYS = (1, 4)  # Tuesday and Friday (Tuesday draws began in May 2019)
 FIELDS = ["draw", "date"] + [f"n{i}" for i in range(1, 8)] + ["bonus"]
@@ -211,19 +210,21 @@ def build(draws):
 
 
 def stamp_assets():
-    """Point index.html at the current version of each asset file."""
-    with open(INDEX) as f:
-        html = f.read()
-    for name in ASSETS:
-        with open(os.path.join(HERE, name), "rb") as f:
-            version = hashlib.sha256(f.read()).hexdigest()[:8]
-        pattern = r'(["\'])' + re.escape(name) + r'(\?v=[0-9a-f]*)?\1'
-        html, found = re.subn(pattern, rf"\g<1>{name}?v={version}\g<1>", html)
-        if not found:
-            raise RuntimeError(f"index.html does not link to {name}")
-    with open(INDEX, "w") as f:
-        f.write(html)
-    print("Stamped index.html: " + ", ".join(re.findall(r'[\w.]+\?v=[0-9a-f]+', html)))
+    """Point each page at the current version of the files it uses."""
+    for page, assets in PAGES.items():
+        path = os.path.join(HERE, page)
+        with open(path) as f:
+            html = f.read()
+        for name in assets:
+            with open(os.path.join(HERE, name), "rb") as f:
+                version = hashlib.sha256(f.read()).hexdigest()[:8]
+            pattern = r'(["\'])' + re.escape(name) + r'(\?v=[0-9a-f]*)?\1'
+            html, found = re.subn(pattern, rf"\g<1>{name}?v={version}\g<1>", html)
+            if not found:
+                raise RuntimeError(f"{page} does not link to {name}")
+        with open(path, "w") as f:
+            f.write(html)
+        print(f"Stamped {page}: " + ", ".join(re.findall(r'[\w.]+\?v=[0-9a-f]+', html)))
 
 
 def verify(count=6):
