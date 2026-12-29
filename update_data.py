@@ -3,10 +3,14 @@
 Usage:
     python3 update_data.py            # fetch new draws, rebuild data.json, stamp index.html
     python3 update_data.py --stamp    # only stamp index.html (after editing main.js or style.css)
+    python3 update_data.py --verify   # re-fetch the last 6 saved draws and check they match
 
 Draws come from the official BCLC/PlayNow lottery service, the same one the
-winning-numbers page on playnow.com uses. Every draw is saved in
-lottomax_draws.csv; later runs fetch only the draws after the last one saved.
+winning-numbers page on playnow.com uses. BCLC refuses some computers,
+including GitHub's servers; then the official Atlantic Lottery results service
+(alc.ca) is used instead, which has the same national Lotto Max results.
+Every draw is saved in lottomax_draws.csv; later runs fetch only the draws
+after the last one saved.
 
 Each draw's seven winning numbers are sorted from lowest to highest, so
 "Number 1" is the lowest number drawn and "Number 7" the highest. For each of
@@ -29,6 +33,7 @@ import os
 import re
 import statistics
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -36,7 +41,9 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
-API = "https://www.playnow.com/bclc-lottery-be/services2/lotto/draw/lmax/{}"
+BCLC_API = "https://www.playnow.com/bclc-lottery-be/services2/lotto/draw/lmax/{}"
+ALC_API = "https://www.alc.ca/services/WinningNumbersServlet?game=LottoMax30&date={}"
+USER_AGENT = "lottopicker-updater (+https://lottopicker.github.io)"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRAWS_CSV = os.path.join(HERE, "lottomax_draws.csv")
 OUTPUT = os.path.join(HERE, "data.json")
@@ -48,32 +55,79 @@ DRAW_DAYS = (1, 4)  # Tuesday and Friday (Tuesday draws began in May 2019)
 FIELDS = ["draw", "date"] + [f"n{i}" for i in range(1, 8)] + ["bonus"]
 
 
-def fetch(day):
-    """Return the draw held on `day`, or None if there was no draw that day."""
-    url = API.format(day.isoformat())
-    req = urllib.request.Request(url, headers={"Accept": "application/json",
-                                               "User-Agent": "lottopicker-updater"})
+class Blocked(Exception):
+    """The source refused this computer (for example BCLC refusing GitHub's servers)."""
+
+
+def get_json(url):
+    """Return the decoded JSON at `url`, None when there is no draw, or raise."""
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": USER_AGENT})
     for attempt in range(4):
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                d = json.load(resp)
-            break
+                raw = resp.read()
+            return json.loads(raw) if raw.strip() else None
         except urllib.error.HTTPError as e:
             if e.code in (400, 404):
                 return None
+            if e.code == 403:
+                raise Blocked(f"{url} refused the request (HTTP 403)")
             err = e
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
             err = e
         time.sleep(2 ** attempt)
-    else:
-        raise RuntimeError(f"Could not fetch {url}: {err}")
+    raise RuntimeError(f"Could not fetch {url}: {err}")
 
-    drawn = datetime.strptime(d["drawDate"], "%b %d, %Y").date()
-    if drawn != day or len(d.get("drawNbrs") or []) != 7:
+
+def make_draw(number, day, numbers, bonus):
+    nums = sorted(int(n) for n in numbers)
+    if len(nums) != 7:
         return None
-    nums = sorted(int(n) for n in d["drawNbrs"])
-    return {"draw": int(d["drawNbr"]), "date": drawn.isoformat(),
-            **{f"n{i + 1}": n for i, n in enumerate(nums)}, "bonus": d.get("bonusNbr")}
+    return {"draw": int(number), "date": day.isoformat(),
+            **{f"n{i + 1}": n for i, n in enumerate(nums)},
+            "bonus": int(bonus) if str(bonus or "").strip().isdigit() else ""}
+
+
+def fetch_bclc(day):
+    d = get_json(BCLC_API.format(day.isoformat()))
+    if not d or datetime.strptime(d["drawDate"], "%b %d, %Y").date() != day:
+        return None
+    return make_draw(d["drawNbr"], day, d.get("drawNbrs") or [], d.get("bonusNbr"))
+
+
+def fetch_alc(day):
+    # Answers with the latest draw on or before `day`, dated like "/Date(1766719799000-0300)/".
+    d = get_json(ALC_API.format(day.isoformat()))
+    if not d or not d.get("draw"):
+        return None
+    ms, sign, hh, mm = re.match(r"/Date\((\d+)([+-])(\d\d)(\d\d)\)/", d["draw_date"]).groups()
+    offset = timedelta(hours=int(hh), minutes=int(mm)) * (1 if sign == "+" else -1)
+    drawn = datetime.fromtimestamp(int(ms) / 1000, timezone(offset)).date()
+    if drawn != day:
+        return None
+    draw = d["draw"]
+    # providerdrawId ends with the draw number: 42024001299 is draw 1299.
+    return make_draw(int(draw["providerdrawId"][-6:]), day, draw.get("winning_numbers") or [],
+                     draw.get("bonus_number"))
+
+
+bclc_blocked = threading.Event()
+
+
+def fetch(day):
+    """Return the draw held on `day`, or None if there was no draw that day.
+
+    BCLC is tried first. Its Cloudflare protection refuses some computers,
+    including GitHub's servers, and then Atlantic Lottery's results are used.
+    """
+    if not bclc_blocked.is_set():
+        try:
+            return fetch_bclc(day)
+        except Blocked as e:
+            if not bclc_blocked.is_set():
+                print(f"{e}; using Atlantic Lottery's results instead.")
+            bclc_blocked.set()
+    return fetch_alc(day)
 
 
 def load_saved():
@@ -172,7 +226,27 @@ def stamp_assets():
     print("Stamped index.html: " + ", ".join(re.findall(r'[\w.]+\?v=[0-9a-f]+', html)))
 
 
+def verify(count=6):
+    """Re-fetch the most recent saved draws and stop with an error if any differ."""
+    saved = [r for _, r in sorted(load_saved().items())][-count:]
+    bad = 0
+    for row in saved:
+        got = fetch(date.fromisoformat(row["date"]))
+        want = {k: str(row[k]) for k in FIELDS}
+        if not got or {k: str(got[k]) for k in FIELDS} != want:
+            bad += 1
+            print(f"MISMATCH draw {row['draw']} ({row['date']}): saved {want}, fetched {got}")
+        else:
+            print(f"ok draw {row['draw']} ({row['date']})")
+    if bad:
+        raise SystemExit(f"{bad} of {len(saved)} draws did not match.")
+    print(f"All {len(saved)} draws match.")
+
+
 if __name__ == "__main__":
+    if "--verify" in sys.argv[1:]:
+        verify()
+        sys.exit()
     if "--stamp" not in sys.argv[1:]:
         build(update_draws())
     stamp_assets()
