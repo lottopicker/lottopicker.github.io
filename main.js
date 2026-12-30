@@ -67,9 +67,9 @@ function renderLatest(data) {
         ? 'Next draw: tonight at 10:30 p.m. ET.'
         : 'Next draw: ' + formatDate(days.next, true) + ' at 10:30 p.m. ET.';
     if (days.pending) {
-        nextText = 'Results for ' + formatDate(days.pending, true) + ' will be added shortly. ' + nextText;
+        nextText = 'Results for ' + formatDate(days.pending, true) + ' will be added soon. ' + nextText;
     } else {
-        nextText += ' New results are added a few hours after each draw.';
+        nextText += ' New results are added the next morning.';
     }
     document.getElementById('next-draw').textContent = nextText;
 }
