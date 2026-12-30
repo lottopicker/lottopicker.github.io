@@ -1,11 +1,13 @@
 name: Update draw data
 
-# Lotto Max is drawn every Tuesday and Friday at 10:30 p.m. Eastern time,
-# which is early Wednesday and Saturday in UTC. Check three times after each
-# draw, in case the results are published late or a run is delayed.
+# Lotto Max is drawn every Tuesday and Friday at 10:30 p.m. Eastern time.
+# Check once, about 12 hours later: Wednesday and Saturday at 15:30 UTC, which
+# is 10:30 a.m. Eastern in winter and 11:30 a.m. in summer (GitHub's schedule
+# is in UTC and doesn't follow daylight saving time). If a run is skipped, the
+# next one also adds any draws it missed.
 on:
   schedule:
-    - cron: "41 4,7,13 * * 3,6"
+    - cron: "30 15 * * 3,6"
   workflow_dispatch:
 
 permissions:
